@@ -1,61 +1,49 @@
 package com.test.kata_backend.service;
 
-
-import com.test.kata_backend.config.Common;
-import com.test.kata_backend.dto.WishListItemRequest;
-import com.test.kata_backend.entity.ProductEntity;
-import com.test.kata_backend.entity.UsersEntity;
+import com.test.kata_backend.constants.Messages;
+import com.test.kata_backend.dto.request.WishListItemRequest;
+import com.test.kata_backend.dto.response.WishListItemResponse;
 import com.test.kata_backend.entity.WishListItemEntity;
-import com.test.kata_backend.repository.ProductRepository;
-import com.test.kata_backend.repository.UsersRepository;
+import com.test.kata_backend.exception.ConflictException;
+import com.test.kata_backend.exception.ResourceNotFoundException;
+import com.test.kata_backend.mapper.WishListItemMapper;
 import com.test.kata_backend.repository.WishListRepository;
-import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import java.util.Optional;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
-@AllArgsConstructor
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class WishListItemService {
+
     private final WishListRepository wishListRepository;
-    private final ProductRepository productRepository;
-    private final UsersRepository userRepository;
+    private final WishListItemMapper wishListItemMapper;
+    private final ReferenceValidator referenceValidator;
 
-    public ResponseEntity<String> addWishListItem(WishListItemRequest wishListItemRequest){
+    @Transactional
+    public WishListItemResponse add(WishListItemRequest request) {
+        referenceValidator.checkUserAndProductExist(request.userId(), request.productId());
 
-        Optional<UsersEntity> usersEntity = userRepository.findById(wishListItemRequest.getUserId());
-        Optional<ProductEntity> productEntity = productRepository.findById(wishListItemRequest.getProductId());
-
-        if (usersEntity.isEmpty() || productEntity.isEmpty()){
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Common.UidOrPidNotExist);
+        if (wishListRepository.findByProductIdAndUserId(request.productId(), request.userId()).isPresent()) {
+            throw new ConflictException(Messages.WISH_ITEM_ALREADY_EXISTS);
         }
 
-       Optional<WishListItemEntity> wishListItemDBEntity =  wishListRepository.findByProductIdAndUserId(wishListItemRequest.getProductId(),wishListItemRequest.getUserId());
-        if (wishListItemDBEntity.isPresent()){
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Common.productExist);
-        }
-
-        WishListItemEntity wishListItemEntity = new WishListItemEntity();
-        wishListItemEntity.setUserId(wishListItemRequest.getUserId());
-        wishListItemEntity.setProductId(wishListItemRequest.getProductId());
-        wishListRepository.save(wishListItemEntity);
-        return ResponseEntity.status(HttpStatus.CREATED).body(Common.addWish);
-
+        WishListItemEntity saved = wishListRepository.save(wishListItemMapper.toEntity(request));
+        return wishListItemMapper.toResponse(saved);
     }
 
-    public  ResponseEntity<String> removeFromWishlist(Integer id){
-        Optional<WishListItemEntity> wishListItemDBEntity =  wishListRepository.findById(id);
-        if (wishListItemDBEntity.isEmpty()){
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Common.productNotExistInWishList);
-        }
-        wishListRepository.delete(wishListItemDBEntity.get());
-      return   ResponseEntity.ok(Common.productDeletedMessage);
+    @Transactional
+    public void delete(Integer id) {
+        WishListItemEntity item = wishListRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Messages.WISH_ITEM_NOT_FOUND));
+        wishListRepository.delete(item);
     }
 
-    public ResponseEntity<?> retrieveAllWishListItems(Integer userId){
-        return wishListRepository.findByUserId(userId).isEmpty() ? ResponseEntity
-                .status(HttpStatus.OK).body(Common.wishListIsEmpty) :
-                ResponseEntity.ok(wishListRepository.findByUserId(userId));
+    /** Renvoie une liste vide si la liste d'envies est vide. */
+    public List<WishListItemResponse> findByUser(Integer userId) {
+        return wishListItemMapper.toResponseList(wishListRepository.findByUserId(userId));
     }
 }

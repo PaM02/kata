@@ -1,20 +1,22 @@
-package  com.test.kata_backend.entity;
-import  com.test.kata_backend.model.InventortStatusEnum;
-import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+package com.test.kata_backend.entity;
 
-import java.sql.Timestamp;
+import com.test.kata_backend.entity.enums.InventoryStatus;
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "products")
-@AllArgsConstructor
-@NoArgsConstructor
-@Data
+@Getter
+@Setter
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class ProductEntity {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
@@ -47,16 +49,17 @@ public class ProductEntity {
     private Integer shellId;
 
     @Enumerated(EnumType.STRING)
-    private InventortStatusEnum inventoryStatus;
+    private InventoryStatus inventoryStatus;
 
     @Column(name = "rating")
     private Integer rating;
 
-    @Column(name = "created_at")
-    private Timestamp createdAt;
+    // Dates gérées automatiquement par Hibernate : plus besoin de les renseigner à la main
+    @CreationTimestamp
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt;
 
+    @UpdateTimestamp
     @Column(name = "updated_at")
-    private Timestamp updatedAt;
-
-
+    private LocalDateTime updatedAt;
 }

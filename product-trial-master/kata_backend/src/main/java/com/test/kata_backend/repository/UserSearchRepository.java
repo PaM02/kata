@@ -1,6 +1,6 @@
 package com.test.kata_backend.repository;
 
-import com.test.kata_backend.entity.UsersDocument;
+import com.test.kata_backend.document.UsersDocument;
 import org.springframework.data.elasticsearch.repository.ElasticsearchRepository;
 import org.springframework.stereotype.Repository;
 

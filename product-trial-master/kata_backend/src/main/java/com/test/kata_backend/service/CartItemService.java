@@ -1,68 +1,52 @@
 package com.test.kata_backend.service;
 
-
-import com.test.kata_backend.config.Common;
-import com.test.kata_backend.dto.CartItemRequest;
+import com.test.kata_backend.constants.Messages;
+import com.test.kata_backend.dto.request.CartItemRequest;
+import com.test.kata_backend.dto.response.CartItemResponse;
 import com.test.kata_backend.entity.CartItemEntity;
-import com.test.kata_backend.entity.ProductEntity;
-import com.test.kata_backend.entity.UsersEntity;
+import com.test.kata_backend.exception.ResourceNotFoundException;
+import com.test.kata_backend.mapper.CartItemMapper;
 import com.test.kata_backend.repository.CartItemRepository;
-import com.test.kata_backend.repository.ProductRepository;
-import com.test.kata_backend.repository.UsersRepository;
-import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import java.util.Optional;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
-@AllArgsConstructor
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class CartItemService {
 
-    private final UsersRepository userRepository;
     private final CartItemRepository cartItemRepository;
-    private final ProductRepository productRepository;
+    private final CartItemMapper cartItemMapper;
+    private final ReferenceValidator referenceValidator;
 
+    /** Ajoute le produit au panier, ou augmente sa quantité s'il y est déjà. */
+    @Transactional
+    public CartItemResponse add(CartItemRequest request) {
+        referenceValidator.checkUserAndProductExist(request.userId(), request.productId());
 
-    public ResponseEntity<String> addCartItem(CartItemRequest cartItemRequest){
+        CartItemEntity cartItem = cartItemRepository
+                .findByProductIdAndUserId(request.productId(), request.userId())
+                .map(existing -> {
+                    existing.setQuantity(existing.getQuantity() + request.quantity());
+                    return existing;
+                })
+                .orElseGet(() -> cartItemMapper.toEntity(request));
 
-        Optional<UsersEntity> usersEntity = userRepository.findById(cartItemRequest.getUserId());
-        Optional<ProductEntity> productEntity = productRepository.findById(cartItemRequest.getProductId());
-
-        if (usersEntity.isEmpty() || productEntity.isEmpty()){
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Common.UidOrPidNotExist);
-        }
-
-        Optional<CartItemEntity> cartItemDBEntity =  cartItemRepository.findByProductIdAndUserId(cartItemRequest.getProductId(),cartItemRequest.getUserId());
-        if (cartItemDBEntity.isPresent()){
-            cartItemDBEntity.get().setQuantity(cartItemDBEntity.get().getQuantity()+cartItemRequest.getQuantity());
-            cartItemRepository.save(cartItemDBEntity.get());
-            return ResponseEntity.status(HttpStatus.CREATED).body(Common.addCart);
-        }
-
-        CartItemEntity cartItemEntity = new CartItemEntity();
-        cartItemEntity.setProductId(cartItemRequest.getProductId());
-        cartItemEntity.setQuantity(cartItemRequest.getQuantity());
-        cartItemEntity.setUserId(cartItemRequest.getUserId());
-        cartItemRepository.save(cartItemEntity);
-        return ResponseEntity.status(HttpStatus.CREATED).body(Common.addCart);
+        return cartItemMapper.toResponse(cartItemRepository.save(cartItem));
     }
 
-    public  ResponseEntity<String> removeFromCartItem(Integer id){
-      Optional<CartItemEntity> cartItemDBEntity =  cartItemRepository.findById(id);
-      if (cartItemDBEntity.isEmpty()){
-          return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Common.productNotExistInCart);
-      }
-      cartItemRepository.delete(cartItemDBEntity.get());
-      return ResponseEntity.ok(Common.productDeletedMessage);
+    @Transactional
+    public void delete(Integer id) {
+        CartItemEntity cartItem = cartItemRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Messages.CART_ITEM_NOT_FOUND));
+        cartItemRepository.delete(cartItem);
     }
 
-    public ResponseEntity<?> retrieveAllCartItems(Integer userId){
-        return cartItemRepository.findByUserId(userId).isEmpty() ?
-                ResponseEntity.status(HttpStatus.OK)
-                        .body(Common.cartItemIsEmpty) :
-                ResponseEntity.ok(cartItemRepository.findByUserId(userId));
+    /** Renvoie une liste vide si le panier est vide. */
+    public List<CartItemResponse> findByUser(Integer userId) {
+        return cartItemMapper.toResponseList(cartItemRepository.findByUserId(userId));
     }
-
-
 }

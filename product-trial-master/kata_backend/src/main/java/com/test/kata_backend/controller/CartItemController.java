@@ -1,35 +1,44 @@
 package com.test.kata_backend.controller;
 
-import com.test.kata_backend.dto.CartItemRequest;
+import com.test.kata_backend.dto.request.CartItemRequest;
+import com.test.kata_backend.dto.response.CartItemResponse;
 import com.test.kata_backend.service.CartItemService;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import lombok.AllArgsConstructor;
-import org.springframework.http.ResponseEntity;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
-@AllArgsConstructor
+@RequestMapping("/cart")
+@RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "3. Carts", description = "Endpoints pour gérer le panier d'achat de l'utilisateur. Accessible uniquement aux utilisateurs authentifiés.")
-@RequestMapping("/cart")
 public class CartItemController {
 
     private final CartItemService cartItemService;
+
     @PostMapping("/add")
-    public ResponseEntity<String> addCartItem(@RequestBody CartItemRequest cartItemRequest){
-        return cartItemService.addCartItem(cartItemRequest);
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Ajouter un produit au panier (ou augmenter sa quantité)")
+    public CartItemResponse add(@Valid @RequestBody CartItemRequest request) {
+        return cartItemService.add(request);
     }
 
     @DeleteMapping("/delete")
-    public ResponseEntity<String> removeCartItem(
-            @RequestParam("id")  Integer id){
-        return cartItemService.removeFromCartItem(id);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Retirer une ligne du panier")
+    public void delete(@RequestParam("id") Integer id) {
+        cartItemService.delete(id);
     }
 
     @GetMapping("/carts")
-    public ResponseEntity<?> retrieveCartItem(@RequestParam("userId")  Integer userId){
-        return cartItemService.retrieveAllCartItems(userId);
+    @Operation(summary = "Lister le panier d'un utilisateur")
+    public List<CartItemResponse> getByUser(@RequestParam("userId") Integer userId) {
+        return cartItemService.findByUser(userId);
     }
-
 }

@@ -1,88 +1,68 @@
-package  com.test.kata_backend.security;
-
-import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Function;
+package com.test.kata_backend.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-
-import  com.test.kata_backend.model.TokenCached;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
+@RequiredArgsConstructor
 public class JwtService {
-    private static final long TOKEN_EXPIRATION_TIME = 3600;
-    private static final long REFRESH_TOKEN_EXPIRATION_TIME = 86400 * 2;
 
-    // Clé secrète utilisée pour signer le token
-    private static final SecretKey JWT_SECRET_KEY = Jwts.SIG.HS512.key().build();
+    private static final Duration TOKEN_VALIDITY = Duration.ofHours(1);
+    private static final String TOKEN_ID_CLAIM = "tokenId";
+
+    // Clé secrète générée au démarrage : les tokens ne survivent pas à un redémarrage
+    private static final SecretKey SIGNING_KEY = Jwts.SIG.HS512.key().build();
+
+    private final TokenStore tokenStore;
 
     public String generateToken(String email) {
-        return createToken(email , TOKEN_EXPIRATION_TIME);
-    }
-
-    private String createToken(String email, Long expirationTime) {
         Integer tokenId = generateNewTokenId();
+        Instant now = Instant.now();
 
         String token = Jwts.builder()
-                .setSubject(email)
-                .claim("tokenId", tokenId)
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + expirationTime * 1000))
-                .signWith(getSigningKey())
+                .subject(email)
+                .claim(TOKEN_ID_CLAIM, tokenId)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(TOKEN_VALIDITY)))
+                .signWith(SIGNING_KEY)
                 .compact();
 
-        TokenCached.put(tokenId , token);
-
+        tokenStore.put(tokenId, token);
         return token;
     }
 
-    public String generateRefreshToken(String email) {
-        return createToken(email , REFRESH_TOKEN_EXPIRATION_TIME);
-    }
-
-    private boolean isTokenExpired(String token) {
-        return  extractExpiration(token).before(new Date());
-    }
-
-    public Date extractExpiration(String token) {
-        return  extractClaim(token,Claims::getExpiration);
-    }
-
-    private<T> T extractClaim(String token, Function<Claims, T> claimResolver){
-        final  Claims claims = extractAllClaims(token);
-        return  claimResolver.apply(claims);
-    }
-
-    private Claims extractAllClaims(String token){
-        return Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token).getPayload();
+    /** Valide signature, expiration et présence dans le store. Ne lève jamais d'exception. */
+    public boolean isTokenValid(String token) {
+        try {
+            Integer tokenId = extractAllClaims(token).get(TOKEN_ID_CLAIM, Integer.class);
+            return token.equals(tokenStore.get(tokenId));
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     public String extractSubject(String token) {
-        return extractClaim(token, Claims::getSubject);
+        return extractAllClaims(token).getSubject();
     }
 
-    public boolean isTokenValid(String token) {
-        Integer tokenId = getTokenId(token);
-        return TokenCached.get(tokenId) != null && TokenCached.get(tokenId).equals(token) && !isTokenExpired(token);
+    private Claims extractAllClaims(String token) {
+        return Jwts.parser().verifyWith(SIGNING_KEY).build().parseSignedClaims(token).getPayload();
     }
 
     private Integer generateNewTokenId() {
-        Integer newId = null;
-        while (newId == null || TokenCached.containsKey(newId)) {
+        Integer newId;
+        do {
             newId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
-        }
+        } while (tokenStore.contains(newId));
         return newId;
-    }
-
-    public Integer getTokenId(String token) {
-        return extractAllClaims(token).get("tokenId", Integer.class);
-    }
-
-    private SecretKey getSigningKey(){
-        return JWT_SECRET_KEY;
     }
 }

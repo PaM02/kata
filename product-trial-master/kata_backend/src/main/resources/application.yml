@@ -26,3 +26,7 @@ spring:
 
 
 
+
+app:
+  security:
+    admin-email: admin@admin.com

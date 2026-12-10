@@ -1,12 +1,9 @@
 package com.test.kata_backend.controller;
 
-
-import com.test.kata_backend.entity.UsersDocument;
-import com.test.kata_backend.entity.UsersEntity;
+import com.test.kata_backend.dto.response.UserResponse;
 import com.test.kata_backend.service.UserService;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,23 +11,24 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-
+@Slf4j
 @RestController
 @RequestMapping("/logstash")
 @RequiredArgsConstructor
 public class TestLogstashController {
-    private static final Logger logger = LoggerFactory.getLogger(TestLogstashController.class);
+
     private final UserService userService;
+
     @GetMapping("/test1")
     public String test() {
-        logger.info("Test log envoyé vers Logstash");
-        logger.error("Test erreur");
+        log.info("Test log envoyé vers Logstash");
+        log.error("Test erreur");
         return "Logs envoyés !";
     }
 
-    // GET /api/users/search?name=alice - Chercher par nom
+    // GET /logstash/search?name=alice : recherche par nom d'utilisateur
     @GetMapping("/search")
-    public List<UsersDocument> searchUsers(@RequestParam("name") String name) {
-        return userService.searchByName(name);
+    public List<UserResponse> searchUsers(@RequestParam("name") String name) {
+        return userService.searchByUsername(name);
     }
 }

@@ -1,63 +1,48 @@
 package com.test.kata_backend.service;
 
-import com.test.kata_backend.config.Common;
-import com.test.kata_backend.dto.UserRequest;
-import com.test.kata_backend.entity.UsersDocument;
+import com.test.kata_backend.constants.Messages;
+import com.test.kata_backend.dto.request.UserRequest;
+import com.test.kata_backend.dto.response.UserResponse;
 import com.test.kata_backend.entity.UsersEntity;
+import com.test.kata_backend.exception.ConflictException;
+import com.test.kata_backend.mapper.UserMapper;
 import com.test.kata_backend.repository.UserSearchRepository;
 import com.test.kata_backend.repository.UsersRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import lombok.AllArgsConstructor;
-import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Map;
 
 @Service
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class UserService {
+
     private final UsersRepository usersRepository;
-    private final PasswordEncoder passwordEncoder;
     private final UserSearchRepository userSearchRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final UserMapper userMapper;
 
-    public ResponseEntity<?> createUserEntity(@RequestBody UserRequest userRequest) {
-
-        if (usersRepository.findByUsername(userRequest.getUsername()).isPresent()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of(Common.message, Common.usernameExists));
+    @Transactional
+    public void create(UserRequest request) {
+        if (usersRepository.findByUsername(request.username()).isPresent()) {
+            throw new ConflictException(Messages.USERNAME_EXISTS);
+        }
+        if (usersRepository.findByEmail(request.email()).isPresent()) {
+            throw new ConflictException(Messages.EMAIL_EXISTS);
         }
 
-        if (usersRepository.findByEmail(userRequest.getEmail()).isPresent()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of(Common.message, Common.emailExists));
-        }
-
-        UsersEntity user = UsersEntity.builder()
-                .firstname(userRequest.getFirstname())
-                .username(userRequest.getUsername())
-                .password(passwordEncoder.encode(userRequest.getPassword()))
-                .email(userRequest.getEmail())
-                .build();
-
+        UsersEntity user = userMapper.toEntity(request);
+        user.setPassword(passwordEncoder.encode(request.password()));
         usersRepository.save(user);
 
-        UsersDocument usersDocument = UsersDocument.builder()
-                .idSql(user.getId())
-                .firstname(userRequest.getFirstname())
-                .username(userRequest.getUsername())
-                .password(user.getPassword())
-                .email(userRequest.getEmail())
-                .build();
-        userSearchRepository.save(usersDocument);
-        return ResponseEntity.ok(Map.of(Common.message, Common.userNameCreated));
+        // Indexation pour la recherche (sans le mot de passe)
+        userSearchRepository.save(userMapper.toDocument(user));
     }
 
-    // Chercher dans Elasticsearch par nom
-    public List<UsersDocument> searchByName(String userName) {
-        return userSearchRepository.findByUsername(userName);
+    /** Recherche dans Elasticsearch par nom d'utilisateur. */
+    public List<UserResponse> searchByUsername(String username) {
+        return userMapper.toResponseList(userSearchRepository.findByUsername(username));
     }
 }
